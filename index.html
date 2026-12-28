@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>死亡打字機 XX - 勇者鬥惡龍風格打字遊戲</title>
+    <!-- 引入復古點陣字體 (支援繁體中文與英文) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 自訂勇者鬥惡龍復古 RPG 風格樣式 */
+        :root {
+            --dq-bg: #000000;
+            --dq-border: #ffffff;
+            --dq-gold: #facc15;
+            --dq-green: #4ade80;
+            --dq-red: #f87171;
+            --dq-blue: #60a5fa;
+        }
+
+        body {
+            background-color: #0b0e14;
+            color: #ffffff;
+            font-family: 'DotGothic16', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-pixel-en {
+            font-family: 'Press Start 2P', 'DotGothic16', monospace;
+        }
+
+        /* 經典 DQ 視窗框線 */
+        .dq-window {
+            background-color: rgba(0, 0, 0, 0.92);
+            border: 3px solid #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 0 0 2px #000000, inset 0 0 0 2px #000000, 0 6px 20px rgba(0, 0, 0, 0.8);
+            position: relative;
+        }
+
+        /* 遊戲戰鬥背景：復古透視草原/荒野網格 */
+        .battle-field {
+            background:
+                linear-gradient(to bottom, #0f172a 0%, #1e1b4b 38%, #020617 42%, #064e3b 43%, #022c22 100%);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .battle-grid {
+            position: absolute;
+            bottom: 0;
+            left: -50%;
+            width: 200%;
+            height: 58%;
+            background-image:
+                linear-gradient(to right, rgba(74, 222, 128, 0.12) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(74, 222, 128, 0.15) 1px, transparent 1px);
+            background-size: 60px 40px;
+            transform: perspective(260px) rotateX(68deg);
+            transform-origin: bottom center;
+            pointer-events: none;
+        }
+
+        /* 喪屍走路上下晃動動畫 */
+        @keyframes zombieWalk {
+            0%, 100% { transform: translateY(0px) rotate(-2deg); }
+            50% { transform: translateY(-8px) rotate(2deg); }
+        }
+
+        .zombie-sprite {
+            animation: zombieWalk 0.9s infinite ease-in-out;
+            filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.7));
+        }
+
+        /* 受傷與打錯震動效果 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+
+        .animate-shake {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        /* 怪物被消滅時的閃光淡出 */
+        @keyframes defeatFlash {
+            0% { opacity: 1; filter: brightness(5); transform: scale(1.2); }
+            50% { opacity: 0.8; filter: brightness(10); transform: scale(1.35); }
+            100% { opacity: 0; transform: scale(0.1); }
+        }
+
+        .defeated {
+            animation: defeatFlash 0.35s forwards ease-out;
+            pointer-events: none;
+        }
+
+        /* 飄浮傷害/經驗值文字 */
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -60px) scale(1.2); }
+        }
+
+        .float-text {
+            position: absolute;
+            pointer-events: none;
+            animation: floatUp 0.9s forwards ease-out;
+            text-shadow: 2px 2px 0 #000;
+            z-index: 50;
+        }
+
+        /* DQ 風格按鈕 */
+        .dq-btn {
+            background: #000000;
+            border: 3px solid #ffffff;
+            border-radius: 8px;
+            color: #ffffff;
+            transition: all 0.12s;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #334155;
+        }
+
+        .dq-btn:hover {
+            background: #1e293b;
+            border-color: #facc15;
+            color: #facc15;
+            transform: translateY(-2px);
+        }
+
+        .dq-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #334155;
+        }
+
+        /* 游標閃爍 */
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        .cursor-blink {
+            animation: blink 0.8s infinite;
+        }
+
+        /* 螢幕邊緣受傷紅光 */
+        .damage-flash {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle, transparent 40%, rgba(220, 38, 38, 0.65) 100%);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease-out;
+            z-index: 40;
+        }
+
+        .damage-flash.active {
+            opacity: 1;
+        }
+
+        /* 技能攻擊特效動畫 */
+        @keyframes slashEffect {
+            0% { transform: translate(-50%, -50%) rotate(-35deg) scaleX(0); opacity: 1; }
+            50% { transform: translate(-50%, -50%) rotate(-35deg) scaleX(1.3); opacity: 1; }
+            100% { transform: translate(-50%, -50%) rotate(-35deg) scaleX(1.5); opacity: 0; }
+        }
+        .fx-slash {
+            position: absolute;
+            width: 110px;
+            height: 10px;
+            background: linear-gradient(90deg, transparent, #ffffff, #facc15, transparent);
+            box-shadow: 0 0 12px #facc15;
+            pointer-events: none;
+            z-index: 60;
+            animation: slashEffect 0.35s ease-out forwards;
+        }
+
+        @keyframes fireballEffect {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
+            60% { transform: translate(-50%, -50%) scale(1.6); opacity: 0.9; }
+            100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+        }
+        .fx-fire {
+            position: absolute;
+            width: 72px;
+            height: 72px;
+            border-radius: 9999px;
+            background: radial-gradient(circle, #fef08a 10%, #f97316 55%, #dc2626 85%, transparent 100%);
+            pointer-events: none;
+            z-index: 60;
+            animation: fireballEffect 0.45s ease-out forwards;
+        }
+
+        @keyframes windEffect {
+            0% { transform: translate(-50%, -50%) rotate(0deg) scale(0.4); opacity: 1; }
+            100% { transform: translate(-50%, -50%) rotate(360deg) scale(1.8); opacity: 0; }
+        }
+        .fx-wind {
+            position: absolute;
+            width: 84px;
+            height: 84px;
+            border: 4px dashed #4ade80;
+            border-radius: 9999px;
+            box-shadow: 0 0 14px #4ade80;
+            pointer-events: none;
+            z-index: 60;
+            animation: windEffect 0.42s ease-out forwards;
+        }
+
+        @keyframes iceEffect {
+            0% { transform: translate(-50%, -120%) scale(0.7); opacity: 1; }
+            70% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            100% { transform: translate(-50%, -40%) scale(1.4); opacity: 0; }
+        }
+        .fx-ice {
+            position: absolute;
+            width: 0;
+            height: 0;
+            border-left: 16px solid transparent;
+            border-right: 16px solid transparent;
+            border-top: 64px solid #38bdf8;
+            filter: drop-shadow(0 0 10px #bae6fd);
+            pointer-events: none;
+            z-index: 60;
+            animation: iceEffect 0.4s ease-in forwards;
+        }
+
+        @keyframes thunderEffect {
+            0% { opacity: 1; transform: translate(-50%, -100%) scaleX(1.6); }
+            35% { opacity: 0.2; }
+            70% { opacity: 1; transform: translate(-50%, -100%) scaleX(1.1); }
+            100% { opacity: 0; transform: translate(-50%, -100%) scaleX(0.4); }
+        }
+        .fx-thunder {
+            position: absolute;
+            width: 24px;
+            height: 220px;
+            background: linear-gradient(to bottom, #ffffff, #facc15, #fef08a);
+            box-shadow: 0 0 24px #facc15;
+            clip-path: polygon(55% 0%, 100% 0%, 40% 48%, 85% 48%, 10% 100%, 45% 58%, 0% 58%);
+            pointer-events: none;
+            z-index: 60;
+            animation: thunderEffect 0.45s ease-out forwards;
+        }
+
+        /* 全滅閃光遮罩 */
+        .holy-flash {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.85);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.35s ease-out;
+            z-index: 55;
+        }
+        .holy-flash.active {
+            opacity: 1;
+        }
+
+        /* 隱藏的行動裝置輸入框 */
+        #mobile-input {
+            position: fixed;
+            top: -100px;
+            left: -100px;
+            opacity: 0;
+            width: 1px;
+            height: 1px;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between bg-black text-white">
+
+    <!-- 隱藏輸入框供手機/平板點擊喚出鍵盤 -->
+    <input type="text" id="mobile-input" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+
+    <!-- 頂部狀態欄 (DQ 經典狀態視窗) -->
+    <header class="w-full px-3 pt-2 pb-1 z-30 shrink-0">
+        <div class="max-w-4xl mx-auto dq-window px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base">
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-yellow-300">勇者</span>
+                    <span class="text-xs sm:text-sm text-gray-300">LV.<span id="ui-level">1</span></span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-green-400">HP</span>
+                    <div class="w-24 sm:w-32 h-4 bg-gray-900 border-2 border-white rounded-sm overflow-hidden">
+                        <div id="ui-hp-bar" class="h-full bg-green-400 transition-all duration-200" style="width: 100%;"></div>
+                    </div>
+                    <span id="ui-hp-text" class="w-12 text-right font-mono">100</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div>
+                    <span class="text-blue-300">擊殺:</span>
+                    <span id="ui-kills" class="ml-1">0</span>
+                </div>
+                <div>
+                    <span class="text-yellow-300">分數:</span>
+                    <span id="ui-score" class="ml-1">0</span>
+                </div>
+                <button id="btn-sound" class="px-2 py-0.5 border border-white rounded text-xs hover:border-yellow-300 hover:text-yellow-300 transition" title="切換音效">
+                    音效: 開
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 中央戰鬥畫面 -->
+    <main id="game-stage" class="battle-field flex-1 w-full relative overflow-hidden">
+        <!-- 透視地板網格 -->
+        <div class="battle-grid"></div>
+
+        <!-- 遠方像素月亮/星星 -->
+        <div class="absolute top-6 right-10 w-12 h-12 rounded-full bg-yellow-100 opacity-80 shadow-[0_0_25px_rgba(254,240,138,0.6)] pointer-events-none"></div>
+        <div class="absolute top-8 left-12 text-white opacity-60 text-xs pointer-events-none">✦</div>
+        <div class="absolute top-14 left-1/3 text-white opacity-40 text-sm pointer-events-none">✧</div>
+        <div class="absolute top-10 right-1/3 text-white opacity-50 text-xs pointer-events-none">✦</div>
+
+        <!-- 怪物生成容器 -->
+        <div id="enemy-container" class="absolute inset-0 z-10"></div>
+
+        <!-- 受傷紅光遮罩與寶箱怪全滅白光 -->
+        <div id="damage-flash" class="damage-flash"></div>
+        <div id="holy-flash" class="holy-flash"></div>
+
+        <!-- 開始畫面覆蓋層 -->
+        <div id="screen-start" class="absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]">
+            <div class="dq-window max-w-lg w-full p-6 sm:p-8 text-center">
+                <div class="text-yellow-300 text-xs sm:text-sm tracking-widest mb-2">★ 經典 RPG 打字生存 ★</div>
+                <h1 class="text-3xl sm:text-4xl font-bold tracking-wider mb-3 text-white drop-shadow-[0_3px_0_#1e3a8a]">
+                    死亡打字機 <span class="text-red-500">XX</span>
+                </h1>
+                <p class="text-gray-200 text-sm sm:text-base leading-relaxed mb-6">
+                    成群的喪屍正緩慢逼近！<br>
+                    看清怪物身上的 <span class="text-yellow-300">英文單字</span>，輸入正確字母來消滅牠們！
+                </p>
+
+                <!-- 難易度選擇 -->
+                <div class="flex justify-center gap-2 sm:gap-3 mb-6">
+                    <button class="dq-btn px-3 py-1.5 text-xs sm:text-sm diff-btn border-yellow-300 text-yellow-300" data-diff="easy">見習勇者</button>
+                    <button class="dq-btn px-3 py-1.5 text-xs sm:text-sm diff-btn" data-diff="normal">冒險者</button>
+                    <button class="dq-btn px-3 py-1.5 text-xs sm:text-sm diff-btn" data-diff="hard">羅德傳說</button>
+                </div>
+
+                <button id="btn-start" class="dq-btn w-full sm:w-auto px-10 py-3 text-lg sm:text-xl font-bold tracking-widest">
+                    ▶ 冒險開始
+                </button>
+                <p class="text-xs text-gray-400 mt-4">支援電腦鍵盤直接輸入｜手機點擊畫面下方喚出鍵盤</p>
+            </div>
+        </div>
+
+        <!-- 遊戲結束覆蓋層 -->
+        <div id="screen-gameover" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/75">
+            <div class="dq-window max-w-md w-full p-6 sm:p-8 text-center">
+                <h2 class="text-2xl sm:text-3xl text-red-400 font-bold mb-2">全滅了……</h2>
+                <p class="text-gray-300 text-sm mb-6">勇者不敵喪屍大軍，倒在了荒野之中。</p>
+
+                <div class="bg-gray-900/80 border-2 border-white/40 rounded p-4 mb-6 text-left space-y-2 text-sm sm:text-base">
+                    <div class="flex justify-between">
+                        <span class="text-gray-300">最終分數</span>
+                        <span id="go-score" class="text-yellow-300 font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-300">擊倒魔物</span>
+                        <span id="go-kills" class="text-green-400 font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-300">最高連擊</span>
+                        <span id="go-combo" class="text-blue-300 font-bold">0</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-300">到達等級</span>
+                        <span id="go-level" class="text-white font-bold">1</span>
+                    </div>
+                </div>
+
+                <button id="btn-retry" class="dq-btn w-full py-3 text-lg font-bold">
+                    ▶ 再次復活
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- 底部經典 DQ 訊息與打字指令視窗 -->
+    <footer class="w-full px-3 pt-1 pb-3 z-30 shrink-0">
+        <div id="cmd-window" class="max-w-4xl mx-auto dq-window px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-2 cursor-pointer" title="點擊此處可喚出手機鍵盤">
+            <div class="flex items-center gap-2 text-sm sm:text-base w-full sm:w-auto">
+                <span class="text-yellow-300 cursor-blink">▶</span>
+                <span id="ui-message" class="text-white truncate">準備迎接戰鬥……</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs sm:text-sm shrink-0">
+                <div class="bg-gray-900 border border-white/50 rounded px-2.5 py-1">
+                    <span class="text-gray-400">COMBO:</span>
+                    <span id="ui-combo" class="text-yellow-300 font-bold ml-1">0</span>
+                </div>
+                <div class="bg-gray-900 border border-white/50 rounded px-2.5 py-1">
+                    <span class="text-gray-400">鎖定:</span>
+                    <span id="ui-target-word" class="text-green-400 font-pixel-en ml-1">---</span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. 復古 8-bit 音效引擎 (Web Audio API)
+         * 無需外部音檔，純程式合成 DQ 風格電子音
+         * ==========================================
+         */
+        class RetroAudio {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playTone(freq, type, duration, volume = 0.12, slideTo = null) {
+                if (!this.enabled || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+                }
+                gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            }
+
+            // 按對字母的輕快音效
+            typeHit() {
+                this.playTone(680, 'square', 0.05, 0.07, 880);
+            }
+
+            // 按錯字母的警示音效
+            typeError() {
+                this.playTone(150, 'sawtooth', 0.12, 0.1, 110);
+            }
+
+            // 擊倒怪物的爽快音效
+            enemyDefeat() {
+                this.playTone(520, 'square', 0.08, 0.1, 220);
+                setTimeout(() => this.playTone(880, 'square', 0.12, 0.12, 1320), 60);
+            }
+
+            // 玩家受傷的沉重音效
+            playerDamage() {
+                this.playTone(140, 'sawtooth', 0.25, 0.18, 45);
+            }
+
+            // 升級音效 (DQ 經典上升琶音)
+            levelUp() {
+                const notes = [523.25, 659.25, 783.99, 1046.5];
+                notes.forEach((n, idx) => {
+                    setTimeout(() => this.playTone(n, 'square', 0.14, 0.12), idx * 90);
+                });
+            }
+        }
+
+        const audio = new RetroAudio();
+
+        /**
+         * ==========================================
+         * 2. 原創 DQ 風格像素怪物 SVG 圖庫
+         * ==========================================
+         */
+        const MONSTER_SVGS = {
+            // 腐爛史萊姆 (致敬 DQ 史萊姆)
+            slime: `
+                <svg viewBox="0 0 64 64" class="w-20 h-20 sm:w-24 sm:h-24 zombie-sprite">
+                    <!-- 主體 -->
+                    <path d="M32 6 C32 6 35 18 44 24 C54 30 58 38 56 48 C54 56 44 60 32 60 C20 60 10 56 8 48 C6 38 10 30 20 24 C29 18 32 6 32 6 Z"
+                          fill="#4ade80" stroke="#000000" stroke-width="3"/>
+                    <!-- 高光 -->
+                    <ellipse cx="22" cy="30" rx="4" ry="7" fill="#bbf7d0" transform="rotate(20 22 30)"/>
+                    <!-- 縫線傷疤 -->
+                    <path d="M40 28 L48 34 M42 32 L46 28 M45 34 L49 30" stroke="#14532d" stroke-width="2.5"/>
+                    <!-- 眼睛 -->
+                    <circle cx="24" cy="40" r="4.5" fill="#fff" stroke="#000" stroke-width="2"/>
+                    <circle cx="40" cy="40" r="4.5" fill="#fff" stroke="#000" stroke-width="2"/>
+                    <circle cx="25" cy="40" r="2" fill="#dc2626"/>
+                    <circle cx="39" cy="40" r="2" fill="#dc2626"/>
+                    <!-- 微笑/裂嘴 -->
+                    <path d="M22 49 Q32 55 42 49" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+            `,
+            // 腐屍 (經典綠色喪屍)
+            zombie: `
+                <svg viewBox="0 0 64 64" class="w-20 h-20 sm:w-24 sm:h-24 zombie-sprite">
+                    <!-- 身體破衣 -->
+                    <path d="M18 36 L46 36 L48 60 L16 60 Z" fill="#334155" stroke="#000" stroke-width="3"/>
+                    <path d="M26 36 L38 36 L36 48 L28 48 Z" fill="#475569"/>
+                    <!-- 伸出的雙手 -->
+                    <rect x="6" y="36" width="14" height="8" rx="3" fill="#65a30d" stroke="#000" stroke-width="2.5"/>
+                    <rect x="44" y="36" width="14" height="8" rx="3" fill="#65a30d" stroke="#000" stroke-width="2.5"/>
+                    <!-- 頭部 -->
+                    <rect x="18" y="10" width="28" height="28" rx="8" fill="#84cc16" stroke="#000" stroke-width="3"/>
+                    <!-- 眼睛 -->
+                    <rect x="23" y="20" width="6" height="6" fill="#fef08a" stroke="#000" stroke-width="1.5"/>
+                    <rect x="35" y="20" width="6" height="6" fill="#ef4444" stroke="#000" stroke-width="1.5"/>
+                    <!-- 嘴 -->
+                    <path d="M25 31 L39 31" stroke="#000" stroke-width="3"/>
+                    <rect x="28" y="31" width="3" height="3" fill="#fff"/>
+                    <rect x="34" y="31" width="3" height="3" fill="#fff"/>
+                    <!-- 頭上傷口 -->
+                    <path d="M34 12 L42 18" stroke="#dc2626" stroke-width="2.5"/>
+                </svg>
+            `,
+            // 骸骨劍士
+            skeleton: `
+                <svg viewBox="0 0 64 64" class="w-20 h-20 sm:w-24 sm:h-24 zombie-sprite">
+                    <!-- 劍 -->
+                    <path d="M10 14 L18 46" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M8 38 L22 35" stroke="#facc15" stroke-width="4" stroke-linecap="round"/>
+                    <!-- 肋骨身體 -->
+                    <rect x="22" y="36" width="20" height="20" rx="2" fill="#1e293b" stroke="#000" stroke-width="2.5"/>
+                    <path d="M25 41 H39 M25 46 H39 M25 51 H39" stroke="#f8fafc" stroke-width="3"/>
+                    <!-- 頭骨 -->
+                    <rect x="20" y="8" width="24" height="26" rx="9" fill="#f8fafc" stroke="#000" stroke-width="3"/>
+                    <circle cx="27" cy="20" r="4" fill="#000"/>
+                    <circle cx="37" cy="20" r="4" fill="#000"/>
+                    <circle cx="27" cy="20" r="1.5" fill="#ef4444"/>
+                    <circle cx="37" cy="20" r="1.5" fill="#ef4444"/>
+                    <path d="M32 23 L30 26 L34 26 Z" fill="#000"/>
+                    <path d="M26 30 H38 M29 28 V32 M32 28 V32 M35 28 V32" stroke="#000" stroke-width="2"/>
+                    <!-- 盾牌 -->
+                    <path d="M44 36 L58 36 L56 50 L51 56 L46 50 Z" fill="#3b82f6" stroke="#facc15" stroke-width="2.5"/>
+                </svg>
+            `,
+            // 寶箱怪 (Mimic)
+            mimic: `
+                <svg viewBox="0 0 64 64" class="w-20 h-20 sm:w-24 sm:h-24 zombie-sprite">
+                    <!-- 寶箱上蓋 -->
+                    <path d="M10 24 Q32 4 54 24 L54 32 L10 32 Z" fill="#b45309" stroke="#000" stroke-width="3"/>
+                    <!-- 金邊 -->
+                    <rect x="10" y="28" width="44" height="6" fill="#facc15" stroke="#000" stroke-width="2"/>
+                    <!-- 寶箱下座 -->
+                    <rect x="12" y="36" width="40" height="22" rx="3" fill="#92400e" stroke="#000" stroke-width="3"/>
+                    <!-- 尖牙與舌頭 -->
+                    <path d="M16 34 L20 42 L24 34 L28 42 L32 34 L36 42 L40 34 L44 42 L48 34" fill="#fff" stroke="#000" stroke-width="1.5"/>
+                    <path d="M24 44 Q32 58 40 44" fill="#ef4444" stroke="#000" stroke-width="2"/>
+                    <!-- 紅眼 -->
+                    <circle cx="24" cy="20" r="3.5" fill="#fef08a" stroke="#000" stroke-width="1.5"/>
+                    <circle cx="40" cy="20" r="3.5" fill="#fef08a" stroke="#000" stroke-width="1.5"/>
+                </svg>
+            `,
+            // Boss：骸骨魔王
+            boss: `
+                <svg viewBox="0 0 80 80" class="w-28 h-28 sm:w-36 sm:h-36 zombie-sprite">
+                    <!-- 披風 -->
+                    <path d="M16 32 L64 32 L72 76 L8 76 Z" fill="#581c87" stroke="#000" stroke-width="3"/>
+                    <!-- 皇冠 -->
+                    <path d="M22 22 L26 8 L34 18 L40 6 L46 18 L54 8 L58 22 Z" fill="#facc15" stroke="#000" stroke-width="2.5"/>
+                    <!-- 骸骨頭顱 -->
+                    <rect x="22" y="18" width="36" height="30" rx="10" fill="#f8fafc" stroke="#000" stroke-width="3"/>
+                    <!-- 眼窩發紅光 -->
+                    <circle cx="32" cy="32" r="5" fill="#000"/>
+                    <circle cx="48" cy="32" r="5" fill="#000"/>
+                    <circle cx="32" cy="32" r="2.2" fill="#ef4444"/>
+                    <circle cx="48" cy="32" r="2.2" fill="#ef4444"/>
+                    <!-- 牙齒 -->
+                    <path d="M30 42 H50 M34 39 V45 M40 39 V45 M46 39 V45" stroke="#000" stroke-width="2"/>
+                    <!-- 魔導鎧甲 -->
+                    <rect x="24" y="48" width="32" height="22" rx="4" fill="#1e293b" stroke="#facc15" stroke-width="2.5"/>
+                    <circle cx="40" cy="59" r="5" fill="#dc2626" stroke="#facc15" stroke-width="2"/>
+                </svg>
+            `
+        };
+
+        /**
+         * ==========================================
+         * 3. 英文單字題庫 (依長度與難度分級)
+         * ==========================================
+         */
+        const WORD_LISTS = {
+            short: [
+                'SLIME', 'RUN', 'HIT', 'DIE', 'BAT', 'RAT', 'GHOST', 'DEAD', 'BONE',
+                'DARK', 'FIRE', 'ICE', 'GOLD', 'HERO', 'IRON', 'JUMP', 'KING', 'LIFE',
+                'MAGE', 'OPEN', 'RING', 'SOUL', 'TIME', 'ZERO', 'AXE', 'BOW', 'KEY'
+            ],
+            medium: [
+                'ZOMBIE', 'SWORD', 'SHIELD', 'MAGIC', 'DRAGON', 'CASTLE', 'POTION',
+                'POISON', 'GOBLIN', 'SILVER', 'ATTACK', 'BATTLE', 'CURSED', 'DANGER',
+                'ESCAPE', 'FOREST', 'GRAVE', 'HUNTER', 'KNIGHT', 'SHADOW', 'SPIRIT',
+                'TEMPLE', 'UNDEAD', 'WEAPON', 'WIZARD', 'THRONE', 'SKULLS'
+            ],
+            long: [
+                'SKELETON', 'MONSTER', 'DUNGEON', 'TREASURE', 'PHANTOM', 'VAMPIRE',
+                'NECROMANCER', 'ADVENTURE', 'CHAMPION', 'DARKNESS', 'GUARDIAN',
+                'LIGHTNING', 'NIGHTMARE', 'PALADIN', 'REVENGE', 'SACRIFICE',
+                'SORCERER', 'STRENGTH', 'SURVIVOR', 'WARRIOR', 'GRAVEYARD'
+            ]
+        };
+
+        /**
+         * ==========================================
+         * 4. 遊戲核心狀態與參數
+         * ==========================================
+         */
+        const DIFFICULTIES = {
+            easy: { spawnMs: 2800, speed: 6.5, hpDamage: 15, maxEnemies: 5 },
+            normal: { spawnMs: 2100, speed: 9.0, hpDamage: 20, maxEnemies: 6 },
+            hard: { spawnMs: 1500, speed: 12.0, hpDamage: 25, maxEnemies: 7 }
+        };
+
+        let currentDiff = 'easy';
+        let gameState = 'menu'; // 'menu' | 'playing' | 'gameover'
+        let hp = 100;
+        let maxHp = 100;
+        let score = 0;
+        let kills = 0;
+        let level = 1;
+        let combo = 0;
+        let maxCombo = 0;
+
+        let enemies = []; // { id, word, typedIndex, type, xPercent, progress(0~100), speed, el, wordEl, defeated }
+        let targetEnemyId = null;
+        let enemyIdCounter = 0;
+        let spawnTimer = 0;
+        let lastFrameTime = 0;
+        let animationFrameId = null;
+
+        // DOM 元素快取
+        const elEnemyContainer = document.getElementById('enemy-container');
+        const elHpBar = document.getElementById('ui-hp-bar');
+        const elHpText = document.getElementById('ui-hp-text');
+        const elLevel = document.getElementById('ui-level');
+        const elKills = document.getElementById('ui-kills');
+        const elScore = document.getElementById('ui-score');
+        const elCombo = document.getElementById('ui-combo');
+        const elTargetWord = document.getElementById('ui-target-word');
+        const elMessage = document.getElementById('ui-message');
+        const elDamageFlash = document.getElementById('damage-flash');
+        const elHolyFlash = document.getElementById('holy-flash');
+        const elStage = document.getElementById('game-stage');
+        const elMobileInput = document.getElementById('mobile-input');
+
+        const screenStart = document.getElementById('screen-start');
+        const screenGameover = document.getElementById('screen-gameover');
+
+        /**
+         * ==========================================
+         * 5. 遊戲流程與邏輯控制
+         * ==========================================
+         */
+        function setMessage(msg) {
+            elMessage.textContent = msg;
+        }
+
+        function updateUI() {
+            const hpPct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+            elHpBar.style.width = hpPct + '%';
+            elHpBar.className = `h-full transition-all duration-200 ${
+                hpPct > 50 ? 'bg-green-400' : hpPct > 25 ? 'bg-yellow-400' : 'bg-red-500'
+            }`;
+            elHpText.textContent = Math.max(0, hp);
+            elLevel.textContent = level;
+            elKills.textContent = kills;
+            elScore.textContent = score;
+            elCombo.textContent = combo;
+
+            const target = enemies.find(e => e.id === targetEnemyId && !e.defeated);
+            elTargetWord.textContent = target ? target.words[target.currentWordIdx] : '---';
+        }
+
+        // 依單字「第一個母音」決定攻擊方式與特效
+        function getAttackEffectByVowel(word) {
+            const match = word.toUpperCase().match(/[AEIOU]/);
+            const vowel = match ? match[0] : 'A';
+            switch (vowel) {
+                case 'A': return { name: '劍砍', cls: 'fx-slash', color: 'text-yellow-200' };
+                case 'E': return { name: '火球', cls: 'fx-fire', color: 'text-orange-400' };
+                case 'I': return { name: '冰箭', cls: 'fx-ice', color: 'text-sky-300' };
+                case 'O': return { name: '風斬', cls: 'fx-wind', color: 'text-green-400' };
+                case 'U': return { name: '落雷', cls: 'fx-thunder', color: 'text-yellow-300' };
+                default:  return { name: '劍砍', cls: 'fx-slash', color: 'text-yellow-200' };
+            }
+        }
+
+        function playAttackVisual(xPercent, yPercent, effect) {
+            const fx = document.createElement('div');
+            fx.className = effect.cls;
+            fx.style.left = `${xPercent}%`;
+            fx.style.top = `${yPercent}%`;
+            elEnemyContainer.appendChild(fx);
+            setTimeout(() => fx.remove(), 480);
+            spawnFloatingText(xPercent, yPercent - 12, `【${effect.name}】`, effect.color);
+        }
+
+        function pickWord(excludeFirstChars = new Set()) {
+            let pool = [...WORD_LISTS.short];
+            if (level >= 2 || currentDiff !== 'easy') {
+                pool = pool.concat(WORD_LISTS.medium);
+            }
+            if (level >= 4 || currentDiff === 'hard') {
+                pool = pool.concat(WORD_LISTS.long);
+            }
+
+            // 盡量避免場上同時出現兩個相同開頭字母的單字
+            const activeFirstChars = new Set([
+                ...excludeFirstChars,
+                ...enemies.filter(e => !e.defeated).map(e => e.words[e.currentWordIdx][0])
+            ]);
+            const filtered = pool.filter(w => !activeFirstChars.has(w[0]));
+            const finalPool = filtered.length > 0 ? filtered : pool;
+            return finalPool[Math.floor(Math.random() * finalPool.length)];
+        }
+
+        function spawnEnemy(forceType = null) {
+            const diffCfg = DIFFICULTIES[currentDiff];
+            const activeCount = enemies.filter(e => !e.defeated).length;
+            if (!forceType && activeCount >= diffCfg.maxEnemies) return;
+
+            let type = forceType;
+            if (!type) {
+                // 12% 機率出現寶箱怪
+                if (Math.random() < 0.12 && !enemies.some(e => !e.defeated && e.type === 'mimic')) {
+                    type = 'mimic';
+                } else {
+                    const types = ['slime', 'zombie', 'skeleton'];
+                    type = types[Math.floor(Math.random() * types.length)];
+                }
+            }
+
+            // Boss 擁有 2~3 個英文單字；其他怪物 1 個單字
+            const wordCount = type === 'boss' ? (Math.random() < 0.5 ? 2 : 3) : 1;
+            const words = [];
+            const usedFirst = new Set();
+            for (let i = 0; i < wordCount; i++) {
+                const w = pickWord(usedFirst);
+                words.push(w);
+                usedFirst.add(w[0]);
+            }
+
+            const id = ++enemyIdCounter;
+            // 水平位置限制在 16% ~ 84%，Boss 偏中間
+            const xPercent = type === 'boss' ? 50 : 16 + Math.random() * 68;
+            // Boss 移動較慢但壓迫感強
+            const baseSpeed = diffCfg.speed * (1 + (level - 1) * 0.08);
+            const speed = type === 'boss'
+                ? baseSpeed * 0.45
+                : type === 'mimic'
+                    ? baseSpeed * 0.78
+                    : baseSpeed * (0.85 + Math.random() * 0.3);
+
+            const el = document.createElement('div');
+            el.className = 'absolute flex flex-col items-center pointer-events-none transition-opacity';
+            el.style.left = `${xPercent}%`;
+            el.style.top = `34%`;
+            el.style.transform = `translate(-50%, -50%) scale(0.45)`;
+
+            const wordEl = document.createElement('div');
+            wordEl.className = `dq-window px-2.5 py-1 mb-1 text-xs sm:text-sm font-pixel-en tracking-wider whitespace-nowrap ${
+                type === 'boss' ? 'border-purple-400' : type === 'mimic' ? 'border-yellow-400' : ''
+            }`;
+            wordEl.innerHTML = renderEnemyWordsHTML(words, 0, 0, false);
+
+            const spriteWrap = document.createElement('div');
+            spriteWrap.innerHTML = MONSTER_SVGS[type];
+
+            el.appendChild(wordEl);
+            el.appendChild(spriteWrap);
+            elEnemyContainer.appendChild(el);
+
+            enemies.push({
+                id, words, currentWordIdx: 0, typedIndex: 0, type, xPercent,
+                progress: 0, speed, el, wordEl, defeated: false
+            });
+
+            if (type === 'boss') {
+                setMessage('警告！骸骨魔王降臨！快連續詠唱打破護盾！');
+                spawnFloatingText(50, 24, '⚠ BOSS 出現！', 'text-purple-300');
+            }
+        }
+
+        function renderEnemyWordsHTML(words, currentWordIdx, typedIndex, isTargeted) {
+            return words.map((w, idx) => {
+                if (idx < currentWordIdx) {
+                    return `<span class="text-gray-500 line-through mr-1.5 text-[10px]">${w}</span>`;
+                }
+                if (idx === currentWordIdx) {
+                    const typedPart = w.slice(0, typedIndex);
+                    const restPart = w.slice(typedIndex);
+                    if (isTargeted) {
+                        return `<span class="text-yellow-300 font-bold">${typedPart}</span><span class="text-white underline decoration-yellow-300">${restPart[0] || ''}</span><span class="text-gray-200">${restPart.slice(1)}</span>`;
+                    }
+                    return `<span class="text-white">${w}</span>`;
+                }
+                return `<span class="text-gray-400 ml-1.5 text-[10px]">${w}</span>`;
+            }).join(' ');
+        }
+
+        function spawnFloatingText(xPercent, yPercent, text, colorClass = 'text-yellow-300') {
+            const el = document.createElement('div');
+            el.className = `float-text font-pixel-en text-xs sm:text-sm font-bold whitespace-nowrap ${colorClass}`;
+            el.style.left = `${xPercent}%`;
+            el.style.top = `${yPercent}%`;
+            el.textContent = text;
+            elEnemyContainer.appendChild(el);
+            setTimeout(() => el.remove(), 920);
+        }
+
+        function triggerMimicBonus() {
+            const roll = Math.random();
+            if (roll < 0.5) {
+                // 特效 1：畫面小怪全滅
+                elHolyFlash.classList.add('active');
+                setTimeout(() => elHolyFlash.classList.remove('active'), 360);
+
+                let cleared = 0;
+                for (const other of enemies) {
+                    if (!other.defeated && other.type !== 'boss') {
+                        other.defeated = true;
+                        other.el.classList.add('defeated');
+                        const oTop = 34 + (other.progress / 100) * 46;
+                        const fx = getAttackEffectByVowel(other.words[other.currentWordIdx]);
+                        playAttackVisual(other.xPercent, oTop, fx);
+                        setTimeout(() => other.el.remove(), 380);
+                        kills++;
+                        score += 150;
+                        cleared++;
+                    }
+                }
+                setMessage(`寶箱怪的聖光爆發！消滅了畫面上 ${cleared} 隻魔物！`);
+                spawnFloatingText(50, 40, '✦ 小怪全滅！', 'text-yellow-200');
+            } else {
+                // 特效 2：勇者體力回復 2
+                hp = Math.min(maxHp, hp + 2);
+                audio.levelUp();
+                setMessage('打開寶箱怪獲得藥草！勇者體力回復了 2！');
+                spawnFloatingText(50, 40, '♥ HP +2！', 'text-green-400');
+            }
+        }
+
+        function defeatEnemy(enemy, lastWord) {
+            enemy.defeated = true;
+            if (targetEnemyId === enemy.id) targetEnemyId = null;
+
+            const topPct = 34 + (enemy.progress / 100) * 46;
+            const attackFx = getAttackEffectByVowel(lastWord);
+            playAttackVisual(enemy.xPercent, topPct, attackFx);
+
+            audio.enemyDefeat();
+            enemy.el.classList.add('defeated');
+
+            // 計算分數與連擊
+            kills++;
+            combo++;
+            if (combo > maxCombo) maxCombo = combo;
+            const bonusMult = enemy.type === 'boss' ? 3 : enemy.type === 'mimic' ? 2 : 1;
+            const gained = (lastWord.length * 100 + combo * 20) * bonusMult;
+            score += gained;
+
+            spawnFloatingText(enemy.xPercent, topPct - 4, `+${gained}`, 'text-yellow-300');
+
+            if (enemy.type === 'mimic') {
+                triggerMimicBonus();
+            } else if (enemy.type === 'boss') {
+                setMessage(`以【${attackFx.name}】打倒了骸骨魔王！獲得 ${gained} 分！`);
+            } else {
+                setMessage(`施展【${attackFx.name}】打倒了 ${lastWord}！獲得 ${gained} 分！`);
+            }
+
+            // 每擊殺 6 隻升 1 級，升級時有機率喚來 Boss
+            const newLevel = Math.floor(kills / 6) + 1;
+            if (newLevel > level) {
+                level = newLevel;
+                hp = Math.min(maxHp, hp + 15);
+                audio.levelUp();
+                spawnFloatingText(50, 30, `LEVEL UP! LV.${level}`, 'text-green-400');
+                setMessage(`勇者升級了！現在是 LV.${level}！（HP 回復 15）`);
+                // 每升 2 級登場一隻 Boss
+                if (level % 2 === 0 && !enemies.some(e => !e.defeated && e.type === 'boss')) {
+                    setTimeout(() => { if (gameState === 'playing') spawnEnemy('boss'); }, 800);
+                }
+            }
+
+            setTimeout(() => {
+                enemy.el.remove();
+            }, 380);
+
+            updateUI();
+        }
+
+        function handlePlayerDamage(enemy) {
+            enemy.defeated = true;
+            if (targetEnemyId === enemy.id) targetEnemyId = null;
+            enemy.el.remove();
+
+            const baseDmg = DIFFICULTIES[currentDiff].hpDamage;
+            const dmg = enemy.type === 'boss' ? Math.round(baseDmg * 1.5) : baseDmg;
+            hp = Math.max(0, hp - dmg);
+            combo = 0;
+
+            audio.playerDamage();
+            setMessage(`遭到 ${enemy.type === 'boss' ? '骸骨魔王' : enemy.words[enemy.currentWordIdx]} 攻擊！受到 ${dmg} 點傷害！`);
+
+            // 螢幕震動與紅光閃爍
+            elStage.classList.remove('animate-shake');
+            void elStage.offsetWidth;
+            elStage.classList.add('animate-shake');
+
+            elDamageFlash.classList.add('active');
+            setTimeout(() => elDamageFlash.classList.remove('active'), 240);
+
+            updateUI();
+
+            if (hp <= 0) {
+                triggerGameOver();
+            }
+        }
+
+        function processKey(char) {
+            if (gameState !== 'playing') return;
+            const key = char.toUpperCase();
+            if (!/^[A-Z]$/.test(key)) return;
+
+            let target = enemies.find(e => e.id === targetEnemyId && !e.defeated);
+
+            // 尚未鎖定目標：尋找符合首字母且離玩家最近的喪屍
+            if (!target) {
+                const candidates = enemies
+                    .filter(e => !e.defeated && e.words[e.currentWordIdx][0] === key)
+                    .sort((a, b) => b.progress - a.progress);
+
+                if (candidates.length > 0) {
+                    target = candidates[0];
+                    targetEnemyId = target.id;
+                } else {
+                    combo = 0;
+                    audio.typeError();
+                    setMessage(`找不到「${key}」開頭的魔物！`);
+                    updateUI();
+                    return;
+                }
+            }
+
+            const currentWord = target.words[target.currentWordIdx];
+
+            // 檢查下一個需要輸入的字母
+            if (currentWord[target.typedIndex] === key) {
+                target.typedIndex++;
+                audio.typeHit();
+                target.wordEl.style.borderColor = '#facc15';
+
+                if (target.typedIndex >= currentWord.length) {
+                    // 完成目前這個單字
+                    if (target.currentWordIdx < target.words.length - 1) {
+                        // Boss 還有下一個單字：施展一次母音攻擊特效但不消失
+                        const topPct = 34 + (target.progress / 100) * 46;
+                        const fx = getAttackEffectByVowel(currentWord);
+                        playAttackVisual(target.xPercent, topPct, fx);
+                        target.currentWordIdx++;
+                        target.typedIndex = 0;
+                        audio.enemyDefeat();
+                        setMessage(`以【${fx.name}】擊破一層護盾！繼續輸入 ${target.words[target.currentWordIdx]}！`);
+                        target.wordEl.innerHTML = renderEnemyWordsHTML(target.words, target.currentWordIdx, 0, true);
+                        updateUI();
+                    } else {
+                        defeatEnemy(target, currentWord);
+                    }
+                } else {
+                    target.wordEl.innerHTML = renderEnemyWordsHTML(target.words, target.currentWordIdx, target.typedIndex, true);
+                    updateUI();
+                }
+            } else {
+                // 輸入錯誤
+                combo = 0;
+                audio.typeError();
+                target.wordEl.classList.remove('animate-shake');
+                void target.wordEl.offsetWidth;
+                target.wordEl.classList.add('animate-shake');
+                setMessage(`咒文詠唱失敗！需要的是「${currentWord[target.typedIndex]}」`);
+                updateUI();
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (gameState !== 'playing') return;
+
+            const delta = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
+            lastFrameTime = timestamp;
+
+            // 生成計時
+            const diffCfg = DIFFICULTIES[currentDiff];
+            const dynamicSpawnMs = Math.max(850, diffCfg.spawnMs - (level - 1) * 160);
+            spawnTimer += delta * 1000;
+            if (spawnTimer >= dynamicSpawnMs) {
+                spawnTimer = 0;
+                spawnEnemy();
+            }
+
+            // 更新喪屍位置與縮放 (遠小近大)
+            for (const enemy of enemies) {
+                if (enemy.defeated) continue;
+                enemy.progress += enemy.speed * delta;
+
+                const scale = 0.45 + (enemy.progress / 100) * 0.95;
+                const topPct = 34 + (enemy.progress / 100) * 48;
+                enemy.el.style.top = `${topPct}%`;
+                enemy.el.style.transform = `translate(-50%, -50%) scale(${scale})`;
+                enemy.el.style.zIndex = Math.floor(enemy.progress) + 10;
+
+                if (enemy.progress >= 100) {
+                    handlePlayerDamage(enemy);
+                }
+            }
+
+            // 清理已移除的陣列項目
+            enemies = enemies.filter(e => !e.defeated || e.el.isConnected);
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            audio.init();
+            gameState = 'playing';
+            hp = maxHp;
+            score = 0;
+            kills = 0;
+            level = 1;
+            combo = 0;
+            maxCombo = 0;
+            enemies = [];
+            targetEnemyId = null;
+            spawnTimer = 0;
+            elEnemyContainer.innerHTML = '';
+
+            screenStart.classList.add('hidden');
+            screenGameover.classList.add('hidden');
+            setMessage('喪屍出現了！快輸入英文單字打倒牠們！');
+            updateUI();
+
+            // 立即生成兩隻魔物開場
+            spawnEnemy();
+            setTimeout(() => { if (gameState === 'playing') spawnEnemy(); }, 600);
+
+            lastFrameTime = performance.now();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function triggerGameOver() {
+            gameState = 'gameover';
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+
+            document.getElementById('go-score').textContent = score;
+            document.getElementById('go-kills').textContent = kills;
+            document.getElementById('go-combo').textContent = maxCombo;
+            document.getElementById('go-level').textContent = level;
+            screenGameover.classList.remove('hidden');
+            setMessage('全滅了……點擊「再次復活」重新挑戰。');
+        }
+
+        /**
+         * ==========================================
+         * 6. 事件監聽綁定
+         * ==========================================
+         */
+        // 電腦實體鍵盤輸入
+        window.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === 'Escape' && gameState === 'playing') {
+                // 按 ESC 解除目前鎖定
+                const target = enemies.find(en => en.id === targetEnemyId && !en.defeated);
+                if (target) {
+                    target.typedIndex = 0;
+                    target.wordEl.style.borderColor = target.type === 'boss' ? '#c084fc' : target.type === 'mimic' ? '#facc15' : '#ffffff';
+                    target.wordEl.innerHTML = renderEnemyWordsHTML(target.words, target.currentWordIdx, 0, false);
+                }
+                targetEnemyId = null;
+                updateUI();
+                return;
+            }
+            if (e.key.length === 1) {
+                processKey(e.key);
+            }
+        });
+
+        // 行動裝置虛擬鍵盤輸入
+        document.getElementById('cmd-window').addEventListener('click', () => {
+            if (gameState === 'playing') elMobileInput.focus();
+        });
+        elMobileInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            if (val.length > 0) {
+                processKey(val[val.length - 1]);
+                e.target.value = '';
+            }
+        });
+
+        // 難易度按鈕
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.diff-btn').forEach(b => {
+                    b.classList.remove('border-yellow-300', 'text-yellow-300');
+                });
+                btn.classList.add('border-yellow-300', 'text-yellow-300');
+                currentDiff = btn.dataset.diff;
+            });
+        });
+
+        // 開始與重來按鈕
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-retry').addEventListener('click', startGame);
+
+        // 音效開關
+        const btnSound = document.getElementById('btn-sound');
+        btnSound.addEventListener('click', () => {
+            audio.enabled = !audio.enabled;
+            btnSound.textContent = audio.enabled ? '音效: 開' : '音效: 關';
+        });
+    </script>
+</body>
+</html>
